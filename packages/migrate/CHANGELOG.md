@@ -1,5 +1,13 @@
 # @payload-auth-link/migrate
 
+## 0.14.4
+
+### Patch Changes
+
+- Updated dependencies [[`c2e3544`](https://github.com/jellologic/payload-auth-link/commit/c2e3544738b539bb2032ec95eb8aaf0acd542e52)]:
+  - @payload-auth-link/core@0.14.0
+  - @payload-auth-link/next@0.8.8
+
 ## 0.14.3
 
 ### Patch Changes

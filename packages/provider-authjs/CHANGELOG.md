@@ -1,5 +1,12 @@
 # @payload-auth-link/provider-authjs
 
+## 0.8.8
+
+### Patch Changes
+
+- Updated dependencies [[`c2e3544`](https://github.com/jellologic/payload-auth-link/commit/c2e3544738b539bb2032ec95eb8aaf0acd542e52)]:
+  - @payload-auth-link/core@0.14.0
+
 ## 0.8.7
 
 ### Patch Changes

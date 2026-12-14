@@ -1,5 +1,14 @@
 # @payload-auth-link/tanstack-start
 
+## 0.7.8
+
+### Patch Changes
+
+- Updated dependencies [[`c2e3544`](https://github.com/jellologic/payload-auth-link/commit/c2e3544738b539bb2032ec95eb8aaf0acd542e52)]:
+  - @payload-auth-link/core@0.14.0
+  - @payload-auth-link/react@0.7.8
+  - @payload-auth-link/web@0.7.8
+
 ## 0.7.7
 
 ### Patch Changes
