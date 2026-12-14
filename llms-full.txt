@@ -2094,6 +2094,30 @@ and wait for (or cut) a compat patch that widens the band after the
 matrix proves the new version. Prerelease builds only ever match via
 an explicit `exact` entry — canaries never float in through a range.
 
+## plugin 0.20.0 / provider-better-auth 0.15.0 / core 0.14.0 (issue #180: a rate-limited API key is not an invalid one)
+
+- `authLinkServer(payload).verifyApiKey(key)` now **throws
+  `ApiKeyRateLimitedError`** (from `@payload-auth-link/core`) when the
+  provider refuses the key for being over its rate-limit window. It
+  used to resolve `null`, exactly like an unknown key, so a key→session
+  bridge answered 401 and clients treated a throttled key as revoked.
+- The error carries `retryAfterMs` (the provider's wait, or `null`).
+  Map it to `429` with `Retry-After: ceil(retryAfterMs / 1000)`:
+
+  ```ts
+  try {
+    verified = await authLinkServer(payload).verifyApiKey(key)
+  } catch (error) {
+    if (error instanceof ApiKeyRateLimitedError) {
+      return tooManyRequests(error.retryAfterMs)
+    }
+    throw error
+  }
+  ```
+
+- Unknown, disabled, expired and deleted keys, and refused owners,
+  still resolve `null`. No schema change.
+
 ## plugin 0.17.1 (round 11: admin logout ends the provider session)
 
 **Upgrade impact:** none — no schema change. A behavior fix
@@ -4345,7 +4369,9 @@ Better Auth API keys (`@better-auth/api-key`) also have a separate
 **per-key** limit, configured with the plugin's
 `rateLimit: { enabled, timeWindow, maxRequests }` and stored on the
 key row. That limit applies when a key is verified, which includes
-`authLinkServer(payload).verifyApiKey`.
+`authLinkServer(payload).verifyApiKey`. A key over its window makes
+`verifyApiKey` throw `ApiKeyRateLimitedError` with `retryAfterMs`
+(issue #180); answer `429` with `Retry-After`, not `401`.
 
 The limiter runs only on HTTP requests that pass through
 `auth.handler`. Server-side `auth.api.*` calls are not counted, and
