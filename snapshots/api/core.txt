@@ -363,6 +363,21 @@ export declare class ProviderError extends AuthLinkError {
         cause?: unknown;
     });
 }
+/**
+ * `API_KEY_RATE_LIMITED`: the provider refused an API key because it is
+ * over its rate-limit window, not because it is unknown, disabled or
+ * expired (#180). Carries the provider's wait time so an app can answer
+ * 429 with `Retry-After` instead of treating the key as revoked.
+ *
+ * A {@link ProviderError} subclass so it travels the provider port's
+ * existing error channel unchanged.
+ */
+export declare class ApiKeyRateLimitedError extends ProviderError {
+    readonly code = "API_KEY_RATE_LIMITED";
+    /** Milliseconds until the window resets, when the provider says; else `null`. */
+    readonly retryAfterMs: number | null;
+    constructor(providerId: string, retryAfterMs: number | null);
+}
 
 // ===== events.d.ts =====
 import type { Email } from './email.js';
@@ -663,7 +678,7 @@ export { csrfHeaderName, defaultSessionEndpointPath, normalizeBaseUrl, parseGues
 export type { HttpFetch, OriginResolutionInput, ParseSessionUserOptions, SessionGuest, SessionUser, SessionUserDegradeReason, } from './http.js';
 export { defaultLinkingPolicy, linkingPolicySchema, parseLinkingPolicy } from './linking.js';
 export type { LinkingPolicy } from './linking.js';
-export { AuthLinkError, ChannelNotAdmittedError, DuplicateProviderError, ForbiddenError, InvalidCollectionMapError, InvalidConfigError, InvalidEmailError, InvalidPhoneNumberError, InvalidProviderIdError, InvalidRoleError, MfaRequiredError, ProviderError, RepositoryError, SessionExpiredError, SessionInvalidError, UnknownProviderError, UnsupportedCapabilityError, UnsupportedVersionError, UnverifiedEmailError, UnverifiedIdentityError, UserExistsError, UserSuspendedError, } from './errors.js';
+export { ApiKeyRateLimitedError, AuthLinkError, ChannelNotAdmittedError, DuplicateProviderError, ForbiddenError, InvalidCollectionMapError, InvalidConfigError, InvalidEmailError, InvalidPhoneNumberError, InvalidProviderIdError, InvalidRoleError, MfaRequiredError, ProviderError, RepositoryError, SessionExpiredError, SessionInvalidError, UnknownProviderError, UnsupportedCapabilityError, UnsupportedVersionError, UnverifiedEmailError, UnverifiedIdentityError, UserExistsError, UserSuspendedError, } from './errors.js';
 export { effectiveRoles, emailDomainAllowed, emailDomainOf, isSuspendedAt, mfaSatisfied, withheldRoles, } from './policies.js';
 export { assertCapabilities, authMethods, defineProviderId, defineSessionId, defineUserId, providerIdSchema, runProviderOperation, sessionChannels, wellKnownProviderIds, } from './ports.js';
 export type { ApiKeyVerification, AuthMethod, Capability, CookieOptions, CookiePort, ClockPort, GuestPrincipal, IdentityProviderPort, IdPort, LinkedIdentity, LogFields, LoggerPort, NewUser, ProviderIdentityClaims, ProviderIdentityRef, ProviderId, ProviderProfile, ProviderSession, ResolvedSessionActor, SameSite, Session, SessionActor, SessionAssurance, SessionChannel, SessionId, SessionPort, TracerPort, TransactionPort, UserId, UserRecord, UserRepository, VerifiedClaim, } from './ports.js';

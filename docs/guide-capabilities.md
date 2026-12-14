@@ -427,6 +427,12 @@ again). Each refusal is logged as
 (`no-linked-user` / `suspended`). The returned `userId` is the
 PROVIDER user id.
 
+**A rate-limited key throws, it does not resolve `null` (#180).**
+When `@better-auth/api-key` refuses a key for being over its per-key
+window, `verifyApiKey` throws `ApiKeyRateLimitedError` (core) with
+`retryAfterMs`, so your route can answer `429` with `Retry-After`
+rather than treating the key as invalid.
+
 ## Deriving declarations from Better Auth's schema (issue #17)
 
 Hand-declaring `customFields`/`customModels` for every plugin is

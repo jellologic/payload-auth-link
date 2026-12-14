@@ -103,7 +103,9 @@ Better Auth API keys (`@better-auth/api-key`) also have a separate
 **per-key** limit, configured with the plugin's
 `rateLimit: { enabled, timeWindow, maxRequests }` and stored on the
 key row. That limit applies when a key is verified, which includes
-`authLinkServer(payload).verifyApiKey`.
+`authLinkServer(payload).verifyApiKey`. A key over its window makes
+`verifyApiKey` throw `ApiKeyRateLimitedError` with `retryAfterMs`
+(issue #180); answer `429` with `Retry-After`, not `401`.
 
 The limiter runs only on HTTP requests that pass through
 `auth.handler`. Server-side `auth.api.*` calls are not counted, and

@@ -55,6 +55,7 @@ export type {
 export { defaultLinkingPolicy, linkingPolicySchema, parseLinkingPolicy } from './linking.js'
 export type { LinkingPolicy } from './linking.js'
 export {
+  ApiKeyRateLimitedError,
   AuthLinkError,
   ChannelNotAdmittedError,
   DuplicateProviderError,

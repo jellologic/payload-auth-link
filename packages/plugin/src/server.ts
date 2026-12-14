@@ -1,4 +1,5 @@
 import {
+  ApiKeyRateLimitedError,
   isSuspendedAt,
   type ApiKeyVerification,
   type Capability,
@@ -177,6 +178,10 @@ export type AuthLinkServer = {
    * registered provider declares `api-key-verify`, or on a provider
    * or user-store error (a provider's typed refusal, e.g. Better
    * Auth's `UnsupportedApiKeyOwnerError`, rides as the `cause`).
+   * A key the provider refuses for being over its rate-limit window
+   * throws `ApiKeyRateLimitedError` itself (not wrapped), with
+   * `retryAfterMs` when the provider reports it (#180): answer 429
+   * with `Retry-After`, not 401.
    */
   readonly verifyApiKey: (key: string) => Promise<ApiKeyVerification | null>
   /**
@@ -473,6 +478,11 @@ function buildAuthLinkServer(wired: WiredOptions, payload: Payload): AuthLinkSer
       }
       const result = await provider.verifyApiKey(key)
       if (result.isErr()) {
+        // #180: an over-limit key is not an invalid one. Throw the typed
+        // refusal itself so callers can answer 429 + Retry-After.
+        if (result.error instanceof ApiKeyRateLimitedError) {
+          throw result.error
+        }
         throw new Error(`verifyApiKey: ${result.error.message}`, { cause: result.error })
       }
       const verification = result.value

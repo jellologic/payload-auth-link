@@ -1447,6 +1447,10 @@ export type AuthLinkServer = {
      * registered provider declares `api-key-verify`, or on a provider
      * or user-store error (a provider's typed refusal, e.g. Better
      * Auth's `UnsupportedApiKeyOwnerError`, rides as the `cause`).
+     * A key the provider refuses for being over its rate-limit window
+     * throws `ApiKeyRateLimitedError` itself (not wrapped), with
+     * `retryAfterMs` when the provider reports it (#180): answer 429
+     * with `Retry-After`, not 401.
      */
     readonly verifyApiKey: (key: string) => Promise<ApiKeyVerification | null>;
     /**
