@@ -1,4 +1,5 @@
 import {
+  ApiKeyRateLimitedError,
   InvalidConfigError,
   isRecord,
   parseCookieHeader,
@@ -1079,6 +1080,22 @@ function ownerOfRawVerification(result: unknown): string | null {
 function narrowApiKeyVerification(result: unknown): ApiKeyVerification | null {
   if (result === null || result === undefined) {
     return null
+  }
+  // #180: `@better-auth/api-key` answers an over-limit key with
+  // `{ valid: false, error: { code: 'RATE_LIMITED', details: { tryAgainIn } } }`
+  // rather than throwing. Surface it as a typed refusal: narrowed to null
+  // it looks exactly like an unknown key, and apps answer 401, not 429.
+  if (isRecord(result) && result.valid !== true && isRecord(result.error)) {
+    if (result.error.code === 'RATE_LIMITED') {
+      const details = result.error.details
+      const tryAgainIn = isRecord(details) ? details.tryAgainIn : undefined
+      throw new ApiKeyRateLimitedError(
+        wellKnownProviderIds.betterAuth,
+        typeof tryAgainIn === 'number' && Number.isFinite(tryAgainIn) && tryAgainIn >= 0
+          ? tryAgainIn
+          : null
+      )
+    }
   }
   if (!isRecord(result) || result.valid !== true || !isRecord(result.key)) {
     return null

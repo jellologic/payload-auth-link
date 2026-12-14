@@ -18,6 +18,7 @@ import { apiKey } from '@better-auth/api-key'
 import { organization } from 'better-auth/plugins/organization'
 import { authLink, authLinkServer } from '@payload-auth-link/plugin'
 import { buildConfig, getPayload, type Payload } from 'payload'
+import { ApiKeyRateLimitedError } from '@payload-auth-link/core'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { createBetterAuthEngine } from '../engine.js'
 import { UnsupportedApiKeyOwnerError } from '../errors.js'
@@ -256,6 +257,34 @@ describe('verifyApiKey on @better-auth/api-key 1.7.x (#88)', () => {
     const { key, keyId } = await mintKey(userId)
     await updateKeyRow(keyId, { expiresAt: '2020-01-01T00:00:00.000Z' })
     await expect(authLinkServer(payload).verifyApiKey(key)).resolves.toBeNull()
+  })
+
+  // #180: the satellite answers an over-limit key with `valid: false`
+  // + `RATE_LIMITED`; narrowed to null it looked revoked (apps sent 401).
+  it('throws ApiKeyRateLimitedError (with a wait) for a key over its window, not null', async () => {
+    const { userId } = await linkedOwner('key-rate-limited@test.dev')
+    const { key, keyId } = await mintKey(userId)
+    await updateKeyRow(keyId, {
+      rateLimitEnabled: true,
+      rateLimitMax: 2,
+      rateLimitTimeWindow: 3_600_000,
+    })
+    const server = authLinkServer(payload)
+    expect((await server.verifyApiKey(key))?.userId).toBe(userId)
+    expect((await server.verifyApiKey(key))?.userId).toBe(userId)
+
+    const refused: unknown = await server.verifyApiKey(key).then(
+      () => null,
+      (error: unknown) => error
+    )
+    expect(refused).toBeInstanceOf(ApiKeyRateLimitedError)
+    if (refused instanceof ApiKeyRateLimitedError) {
+      expect(refused.code).toBe('API_KEY_RATE_LIMITED')
+      expect(refused.retryAfterMs).toBeGreaterThan(0)
+      expect(refused.retryAfterMs).toBeLessThanOrEqual(3_600_000)
+    }
+    // An unknown key is still null, not a rate-limit refusal.
+    await expect(server.verifyApiKey('pal_still-not-a-key')).resolves.toBeNull()
   })
 
   it('refuses a deleted key (null); a sibling key of the same owner still verifies', async () => {

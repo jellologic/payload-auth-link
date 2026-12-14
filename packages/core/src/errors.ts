@@ -251,3 +251,24 @@ export class ProviderError extends AuthLinkError {
     this.providerId = providerId
   }
 }
+
+/**
+ * `API_KEY_RATE_LIMITED`: the provider refused an API key because it is
+ * over its rate-limit window, not because it is unknown, disabled or
+ * expired (#180). Carries the provider's wait time so an app can answer
+ * 429 with `Retry-After` instead of treating the key as revoked.
+ *
+ * A {@link ProviderError} subclass so it travels the provider port's
+ * existing error channel unchanged.
+ */
+export class ApiKeyRateLimitedError extends ProviderError {
+  override readonly code = 'API_KEY_RATE_LIMITED'
+  /** Milliseconds until the window resets, when the provider says; else `null`. */
+  readonly retryAfterMs: number | null
+
+  constructor(providerId: string, retryAfterMs: number | null) {
+    super(providerId, 'verifyApiKey')
+    this.message = 'API key rate limit exceeded'
+    this.retryAfterMs = retryAfterMs
+  }
+}

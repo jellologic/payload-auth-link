@@ -9,7 +9,11 @@
  * `@better-auth/api-key` responses (the real-engine paths live in
  * `api-key-verify.test.ts` and `channel-api-key-engine.test.ts`).
  */
-import { ProviderError, type IdentityProviderPort } from '@payload-auth-link/core'
+import {
+  ApiKeyRateLimitedError,
+  ProviderError,
+  type IdentityProviderPort,
+} from '@payload-auth-link/core'
 import { describe, expect, it } from 'vitest'
 import { createBetterAuthProvider, createBetterAuthProviderFromUnknown } from '../port.js'
 
@@ -99,6 +103,42 @@ describe('verifyApiKey owner narrowing', () => {
   ])('%s narrows to null (no owner, no key)', async (_label, response) => {
     for (const result of await verifyAll(response)) {
       expect(result.isOk() && result.value).toBeNull()
+    }
+  })
+})
+
+describe('verifyApiKey rate-limit refusal (#180)', () => {
+  it('a RATE_LIMITED envelope is a typed refusal carrying the wait, not null', async () => {
+    for (const result of await verifyAll({
+      valid: false,
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'Rate limit exceeded.',
+        details: { tryAgainIn: 1500 },
+      },
+      key: null,
+    })) {
+      expect(result.isErr()).toBe(true)
+      if (result.isErr()) {
+        expect(result.error).toBeInstanceOf(ApiKeyRateLimitedError)
+        expect(result.error).toBeInstanceOf(ProviderError)
+        expect(result.error.code).toBe('API_KEY_RATE_LIMITED')
+        expect((result.error as ApiKeyRateLimitedError).retryAfterMs).toBe(1500)
+      }
+    }
+  })
+
+  it.each([
+    ['no details', { code: 'RATE_LIMITED' }],
+    ['a non-numeric wait', { code: 'RATE_LIMITED', details: { tryAgainIn: '1500' } }],
+    ['a negative wait', { code: 'RATE_LIMITED', details: { tryAgainIn: -1 } }],
+    ['a non-finite wait', { code: 'RATE_LIMITED', details: { tryAgainIn: Infinity } }],
+  ])('a RATE_LIMITED envelope with %s refuses with retryAfterMs null', async (_label, error) => {
+    for (const result of await verifyAll({ valid: false, error, key: null })) {
+      expect(result.isErr() && result.error).toBeInstanceOf(ApiKeyRateLimitedError)
+      if (result.isErr()) {
+        expect((result.error as ApiKeyRateLimitedError).retryAfterMs).toBeNull()
+      }
     }
   })
 })
