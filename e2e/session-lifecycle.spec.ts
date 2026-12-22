@@ -114,7 +114,14 @@ test('unconfigured OAuth entry points fail closed', async ({ page }) => {
   // Better Auth answers a provider missing from its config with 404
   // (`PROVIDER_NOT_FOUND`) before building any authorization URL.
   expect(social.status()).toBe(404)
-  const authjs = await page.request.get('/api/authjs/signin/github', { maxRedirects: 0 })
+  // The examples throttle /api/authjs/* per forwarded IP, and direct
+  // localhost traffic from every browser project (and their retries)
+  // shares one bucket. A documentation-range IP gives this probe its own,
+  // so it checks the fail-closed redirect, not the throttle.
+  const authjs = await page.request.get('/api/authjs/signin/github', {
+    maxRedirects: 0,
+    headers: { 'x-forwarded-for': '198.51.100.7' },
+  })
   // Auth.js answers unknown providers with a redirect (302) to its
   // error or sign-in page, never an authorization URL off-site.
   expect(authjs.status()).toBe(302)
