@@ -569,8 +569,12 @@ function rethrowAsOperation(
  *   order, not insertion order; callers must not rely on either.
  * - **Pattern operators** (`contains`, `starts_with`, `ends_with`),
  *   case-insensitive `ne`/`in`/`not_in`, and a case-insensitive `eq`
- *   combined with an `OR` connector throw `UnsupportedOperatorError`
- *   rather than risk a silently wrong translation.
+ *   inside an `OR` group of two or more clauses throw
+ *   `UnsupportedOperatorError` rather than risk a silently wrong
+ *   translation.
+ * - **`AND`/`OR` connectors** group like Better Auth's SQL and MongoDB
+ *   adapters: every `AND` clause, plus at least one `OR` clause
+ *   (`[a, OR b, OR c]` is `a AND (b OR c)`).
  *
  * Agreeing by construction (pinned by the same suite, #110): `ne` and
  * `not_in` keep `NULL` rows (the `not_in` translation adds an

@@ -70,6 +70,45 @@ const memoryDb: Record<string, Record<string, unknown>[]> = {
 }
 const oracle = memoryAdapter(memoryDb)(options)
 
+/**
+ * Better Auth's database adapters group `where` connectors (every AND
+ * clause, plus any one OR clause); memoryAdapter matched them only from
+ * 1.7.31 and folded left to right before. The supported band starts
+ * below that (compat's floor cell), so cases with an OR connector are
+ * compared only against a grouping oracle. The pure property suite
+ * (where.property.test.ts) pins the grouping on every version.
+ */
+const oracleGroupsConnectors = await (async () => {
+  const now = new Date()
+  const probe = memoryAdapter({
+    user: [
+      {
+        id: 'p1',
+        name: 'a',
+        email: 'a@p.dev',
+        emailVerified: true,
+        age: 1,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ],
+    session: [],
+    account: [],
+    verification: [],
+  })(options)
+  const rows = await probe.findMany({
+    model: 'user',
+    where: [
+      { field: 'name', value: 'a', operator: 'eq' },
+      { field: 'age', value: 2, operator: 'eq', connector: 'OR' },
+    ],
+  })
+  // Folded: `a OR 2` finds the row. Grouped: `a AND 2` does not.
+  return rows.length === 0
+})()
+const hasOr = (where: readonly { connector?: string | undefined }[]) =>
+  where.some((clause) => clause.connector === 'OR')
+
 type Adapter = Pick<typeof oracle, 'create' | 'findMany' | 'findOne' | 'count' | 'updateMany'>
 type FindManyArgs = Parameters<Adapter['findMany']>[0]
 type WhereList = NonNullable<FindManyArgs['where']>
@@ -236,11 +275,42 @@ const agreeing: readonly (readonly [string, WhereList])[] = [
     ],
   ],
   [
-    'mixed AND/OR folds left-associatively',
+    'mixed AND/OR: a lone OR clause is a requirement',
     [
       { field: 'age', value: 20, operator: 'lte' },
       { field: 'age', value: 60, operator: 'eq', connector: 'OR' },
       { field: 'emailVerified', value: false, operator: 'eq', connector: 'AND' },
+    ],
+  ],
+  [
+    'mixed AND/OR: every AND clause plus any OR clause',
+    [
+      { field: 'grp', value: 'lower', operator: 'eq' },
+      { field: 'age', value: 10, operator: 'eq', connector: 'OR' },
+      { field: 'age', value: 60, operator: 'eq', connector: 'OR' },
+      { field: 'emailVerified', value: false, operator: 'eq', connector: 'AND' },
+    ],
+  ],
+  [
+    'only OR clauses',
+    [
+      { field: 'name', value: 'alpha', operator: 'eq', connector: 'OR' },
+      { field: 'age', value: 74, operator: 'eq', connector: 'OR' },
+    ],
+  ],
+  [
+    'eq insensitive AND-ed with an OR group',
+    [
+      { field: 'name', value: 'ALPHA', operator: 'eq', mode: 'insensitive' },
+      { field: 'age', value: 10, operator: 'eq', connector: 'OR' },
+      { field: 'age', value: 74, operator: 'eq', connector: 'OR' },
+    ],
+  ],
+  [
+    'eq insensitive as a lone OR clause',
+    [
+      { field: 'grp', value: 'mixed', operator: 'eq' },
+      { field: 'name', value: 'APPLE', operator: 'eq', mode: 'insensitive', connector: 'OR' },
     ],
   ],
   [
@@ -290,7 +360,8 @@ const agreeing: readonly (readonly [string, WhereList])[] = [
 ]
 
 describe('Payload adapter vs memoryAdapter: where operators', () => {
-  it.each(agreeing)('%s', async (_label, where) => {
+  const comparable = agreeing.filter(([, where]) => oracleGroupsConnectors || !hasOr(where))
+  it.each(comparable)('%s', async (_label, where) => {
     const { actual, expected } = await both({ model: 'user', where: [...where], limit: 100 })
     expect(ids(actual)).toEqual(ids(expected))
     const [counted, oracleCount] = await Promise.all([
@@ -341,11 +412,13 @@ describe('Payload adapter vs memoryAdapter: where operators', () => {
       [{ field: 'name', value: ['ALPHA'], operator: 'not_in', mode: 'insensitive' }],
     ],
     [
-      // The post-filter is AND-ed over the whole result, so under an OR
-      // it would drop rows the other branch admits: refused (issue #86).
-      'eq insensitive OR another clause',
+      // The post-filter is AND-ed over the whole result, so inside an
+      // OR group it would drop rows another alternative admits: refused
+      // (issue #86).
+      'eq insensitive inside an OR group',
       [
-        { field: 'name', value: 'ALPHA', operator: 'eq', mode: 'insensitive' },
+        { field: 'grp', value: 'lower', operator: 'eq' },
+        { field: 'name', value: 'ALPHA', operator: 'eq', mode: 'insensitive', connector: 'OR' },
         { field: 'age', value: 60, operator: 'eq', connector: 'OR' },
       ],
     ],

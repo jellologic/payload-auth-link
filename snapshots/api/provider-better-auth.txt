@@ -120,8 +120,12 @@ export type PayloadDatabaseAdapterDeps = {
  *   order, not insertion order; callers must not rely on either.
  * - **Pattern operators** (`contains`, `starts_with`, `ends_with`),
  *   case-insensitive `ne`/`in`/`not_in`, and a case-insensitive `eq`
- *   combined with an `OR` connector throw `UnsupportedOperatorError`
- *   rather than risk a silently wrong translation.
+ *   inside an `OR` group of two or more clauses throw
+ *   `UnsupportedOperatorError` rather than risk a silently wrong
+ *   translation.
+ * - **`AND`/`OR` connectors** group like Better Auth's SQL and MongoDB
+ *   adapters: every `AND` clause, plus at least one `OR` clause
+ *   (`[a, OR b, OR c]` is `a AND (b OR c)`).
  *
  * Agreeing by construction (pinned by the same suite, #110): `ne` and
  * `not_in` keep `NULL` rows (the `not_in` translation adds an
@@ -1502,11 +1506,13 @@ export declare function baFieldToPayload(field: string): string;
 /** Per-model field resolution for adopted models (see baFieldToPayload). */
 export type FieldResolver = (field: string) => string;
 /**
- * Translate a Better Auth `where` list to Payload `Where`, folding mixed
- * `AND`/`OR` connectors left-associatively. Pattern operators,
- * case-insensitive non-equality, and a case-insensitive `eq` combined
- * with an `OR` connector have no faithful translation and throw
- * {@link UnsupportedOperatorError}.
+ * Translate a Better Auth `where` list to Payload `Where` with Better
+ * Auth's connector semantics: every `AND` clause must hold, plus at
+ * least one `OR` clause when the list has any (`[a, OR b, OR c]` is
+ * `a AND (b OR c)`), as in Better Auth's SQL and MongoDB adapters.
+ * Pattern operators, case-insensitive non-equality, and a
+ * case-insensitive `eq` inside an `OR` group of two or more clauses have
+ * no faithful translation and throw {@link UnsupportedOperatorError}.
  *
  * The returned `postFilter` runs over Better Auth-shaped rows (with `id`,
  * not `baId`) and exacts case-insensitive equality; it is `undefined`

@@ -38,6 +38,23 @@ and wait for (or cut) a compat patch that widens the band after the
 matrix proves the new version. Prerelease builds only ever match via
 an explicit `exact` entry — canaries never float in through a range.
 
+## provider-better-auth 0.15.1 (`AND`/`OR` connectors group like Better Auth's own adapters)
+
+The Payload database adapter folded a `where` list left to right
+(`[a, OR b]` was `a OR b`). Better Auth's own adapters group it
+instead: every `AND` clause must hold, plus at least one `OR` clause
+(`[a, OR b]` is `a AND b`; `[a, OR b, OR c]` is `a AND (b OR c)`).
+The adapter now groups the same way, so a query reads the same rows
+on Payload as on Better Auth's SQL and MongoDB adapters.
+
+Better Auth core sends no `OR` connector, so sign-in, sessions and
+the bundled plugins are unaffected. If your own code or a third-party
+Better Auth plugin calls the adapter with `connector: 'OR'`, it may
+now get fewer rows than before: the rows Better Auth always meant.
+A case-insensitive `eq` is now refused only inside an `OR` group of
+two or more clauses; in the `AND` group, or as a lone `OR` clause, it
+translates. No schema change, no migration.
+
 ## plugin 0.20.0 / provider-better-auth 0.15.0 / core 0.14.0 (issue #180: a rate-limited API key is not an invalid one)
 
 - `authLinkServer(payload).verifyApiKey(key)` now **throws

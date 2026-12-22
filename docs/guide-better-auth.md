@@ -266,10 +266,15 @@ test suite. The documented differences:
   (`toLowerCase`) — `ÄRGER` finds `ärger` on SQLite too.
 - **`null` placement** in sorted results follows the database
   (first in ascending order on SQLite/MongoDB, last on Postgres).
+- **`AND`/`OR` connectors group like Better Auth's own adapters**
+  (Drizzle, Kysely, Prisma, MongoDB; the memory adapter from 1.7.31):
+  every `AND` clause must hold, plus at least one `OR` clause when the
+  list has any. `[a, OR b, OR c]` is `a AND (b OR c)`, and a lone
+  `OR` clause is a plain requirement (`[a, OR b]` is `a AND b`).
 - **Unsupported operators fail loud:** `contains`, `starts_with`,
   `ends_with`, case-insensitive `ne`/`in`/`not_in`, and a
-  case-insensitive `eq` combined with `OR` throw
-  `UnsupportedOperatorError` instead of returning wrong rows.
+  case-insensitive `eq` inside an `OR` group of two or more clauses
+  throw `UnsupportedOperatorError` instead of returning wrong rows.
 
 ## Rate limiting (builder-owned)
 
