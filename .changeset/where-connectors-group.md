@@ -1,5 +1,0 @@
----
-'@payload-auth-link/provider-better-auth': patch
----
-
-The Payload database adapter now combines `where` connectors the way Better Auth's own adapters do. It used to fold the list left to right, so `[a, OR b]` meant `a OR b` and could return rows Better Auth never asked for. Better Auth's Drizzle, Kysely, Prisma and MongoDB adapters (and its memory adapter from 1.7.31) group the list instead: every `AND` clause must hold, plus at least one `OR` clause when there are any (`[a, OR b]` is `a AND b`; `[a, OR b, OR c]` is `a AND (b OR c)`). Better Auth core sends no `OR` connector, so sign-in, sessions and the bundled plugins are unaffected; custom code or third-party plugins that pass `connector: 'OR'` now get the rows Better Auth intends. A case-insensitive `eq` is refused only inside an `OR` group of two or more clauses (in the `AND` group or as a lone `OR` clause it now translates). Found when Better Auth 1.7.31's memory adapter, the differential-suite oracle, switched to grouping. No schema change, no migration.
