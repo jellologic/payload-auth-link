@@ -154,11 +154,13 @@ function clauseToWhere(
 }
 
 /**
- * Translate a Better Auth `where` list to Payload `Where`, folding mixed
- * `AND`/`OR` connectors left-associatively. Pattern operators,
- * case-insensitive non-equality, and a case-insensitive `eq` combined
- * with an `OR` connector have no faithful translation and throw
- * {@link UnsupportedOperatorError}.
+ * Translate a Better Auth `where` list to Payload `Where` with Better
+ * Auth's connector semantics: every `AND` clause must hold, plus at
+ * least one `OR` clause when the list has any (`[a, OR b, OR c]` is
+ * `a AND (b OR c)`), as in Better Auth's SQL and MongoDB adapters.
+ * Pattern operators, case-insensitive non-equality, and a
+ * case-insensitive `eq` inside an `OR` group of two or more clauses have
+ * no faithful translation and throw {@link UnsupportedOperatorError}.
  *
  * The returned `postFilter` runs over Better Auth-shaped rows (with `id`,
  * not `baId`) and exacts case-insensitive equality; it is `undefined`
@@ -178,30 +180,35 @@ export function translateWhereClause(
     if (translated.postFilter) {
       postFilters.push(translated.postFilter)
     }
-    return { condition: translated.where, connector: clause.connector ?? 'AND' }
-  })
-  // The post-filter runs over the WHOLE result (AND-ed), so it is only
-  // exact when every clause is AND-ed: under an OR, rows admitted by
-  // another branch would be dropped for failing the case-insensitive
-  // match (found by the memoryAdapter differential suite). No faithful
-  // translation exists, so fail loud instead of returning too few rows.
-  if (
-    postFilters.length > 0 &&
-    conditions.some((entry, index) => index > 0 && entry.connector === 'OR')
-  ) {
-    throw new UnsupportedOperatorError('eq insensitive combined with an OR connector')
-  }
-  let where: Where = {}
-  for (const [index, entry] of conditions.entries()) {
-    if (index === 0) {
-      where = entry.condition
-      continue
+    return {
+      condition: translated.where,
+      connector: clause.connector ?? 'AND',
+      postFiltered: translated.postFilter !== undefined,
     }
-    where =
-      entry.connector === 'OR'
-        ? { or: [where, entry.condition] }
-        : { and: [where, entry.condition] }
+  })
+  // Better Auth's own database adapters (Drizzle, Kysely, Prisma,
+  // MongoDB; memoryAdapter from 1.7.31) group the list rather than fold
+  // it: every `AND` clause must hold, plus at least one `OR` clause when
+  // there are any. So `[a, OR b]` means `a AND b`.
+  const andGroup = conditions.filter((entry) => entry.connector !== 'OR')
+  const orGroup = conditions.filter((entry) => entry.connector === 'OR')
+  // The post-filter runs over the WHOLE result (AND-ed). That is exact
+  // for a clause in the AND group, and for a lone OR clause (a single
+  // alternative is a requirement). Inside an OR group of two or more it
+  // would drop rows another alternative admits, and no faithful
+  // translation exists: fail loud instead of returning too few rows.
+  if (orGroup.length > 1 && orGroup.some((entry) => entry.postFiltered)) {
+    throw new UnsupportedOperatorError('eq insensitive inside an OR group')
   }
+  const parts = andGroup.map((entry) => entry.condition)
+  const [onlyOr] = orGroup
+  if (orGroup.length === 1 && onlyOr) {
+    parts.push(onlyOr.condition)
+  } else if (orGroup.length > 1) {
+    parts.push({ or: orGroup.map((entry) => entry.condition) })
+  }
+  const [onlyPart] = parts
+  const where: Where = parts.length > 1 ? { and: parts } : (onlyPart ?? {})
   return {
     where,
     postFilter:

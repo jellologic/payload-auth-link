@@ -148,7 +148,7 @@ describe('admin access wrapper', () => {
     const admin = users([{ slug: 'users', auth: true, fields: [], access: { admin: own } }]).access
       ?.admin
     const args = { req: request(plain), slug: 'users' }
-    expect(await admin?.(args as never)).toBe(true)
+    expect(await admin?.(args)).toBe(true)
     expect(own).toHaveBeenCalledWith(expect.objectContaining({ slug: 'users' }))
   })
 })

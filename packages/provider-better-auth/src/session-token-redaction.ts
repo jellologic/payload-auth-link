@@ -198,9 +198,7 @@ export const sessionTokenRedactionPlugin: BetterAuthPlugin = {
     before: [
       {
         matcher: (ctx) => ctx.path === '/revoke-session',
-        handler: createAuthMiddleware(async (ctx) =>
-          resolveRevokeHandle(ctx as unknown as RedactionHookContext)
-        ),
+        handler: createAuthMiddleware(async (ctx) => resolveRevokeHandle(ctx)),
       },
     ],
     after: [

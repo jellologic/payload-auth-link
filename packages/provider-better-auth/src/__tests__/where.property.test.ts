@@ -1,9 +1,10 @@
 /**
  * Property tests for the Better Auth → Payload `where` translation
- * (issue #86). The oracle for "same rows" is Better Auth's own
- * memoryAdapter semantics, re-stated here as a pure evaluator (a
- * left fold of every clause; the first clause's connector is
- * ignored), run against a pure evaluator of the translated Payload
+ * (issue #86). The oracle for "same rows" is Better Auth's connector
+ * semantics, re-stated here as a pure evaluator (as in its Drizzle,
+ * Kysely, Prisma and MongoDB adapters, and memoryAdapter from 1.7.31:
+ * every AND clause holds, plus at least one OR clause when there are
+ * any), run against a pure evaluator of the translated Payload
  * `Where`. Unsupported shapes must throw `UnsupportedOperatorError` —
  * never be dropped from the query.
  */
@@ -65,18 +66,14 @@ function baEvalClause(row: Row, clause: CleanedWhere): boolean {
   }
 }
 
-/** memoryAdapter's fold: start from clause 0, then fold every clause by its connector. */
+/** Better Auth's grouping: every AND clause, plus any one OR clause when there are some. */
 function baEval(row: Row, clauses: readonly CleanedWhere[]): boolean {
-  const [first] = clauses
-  if (first === undefined) {
-    return true
-  }
-  let result = baEvalClause(row, first)
-  for (const clause of clauses) {
-    const next = baEvalClause(row, clause)
-    result = clause.connector === 'OR' ? result || next : result && next
-  }
-  return result
+  const ands = clauses.filter((clause) => clause.connector !== 'OR')
+  const ors = clauses.filter((clause) => clause.connector === 'OR')
+  return (
+    ands.every((clause) => baEvalClause(row, clause)) &&
+    (ors.length === 0 || ors.some((clause) => baEvalClause(row, clause)))
+  )
 }
 
 /** A minimal evaluator of the Payload `Where` subset the translator emits. */
@@ -151,7 +148,7 @@ describe('translateWhereClause (property)', () => {
     )
   })
 
-  it('names exactly the clause fields (id → baId) and folds n clauses into n-1 connectors', () => {
+  it('names exactly the clause fields (id → baId): one and over the AND clauses plus one or', () => {
     fc.assert(
       fc.property(fc.array(supportedClauseArb, { minLength: 1, maxLength: 6 }), (clauses) => {
         const { where } = translateWhereClause(clauses)
@@ -159,23 +156,13 @@ describe('translateWhereClause (property)', () => {
           clauses.map((clause) => (clause.field === 'id' ? 'baId' : clause.field))
         )
         expect(fieldsOf(where)).toEqual(expected)
-        // Left-associative fold: each later clause adds exactly one
-        // binary and/or node; the first clause's connector is inert.
-        let depth = 0
-        let node: Where = where
-        while ('and' in node || 'or' in node) {
-          const pair = (node.and ?? node.or) as Where[]
-          expect(pair).toHaveLength(2)
-          const [left] = pair
-          if (left === undefined) {
-            break
-          }
-          node = left
-          depth += 1
-        }
-        // A leading `not_in` is itself an `or` pair (`NOT IN` OR null,
-        // #110), one level below the fold.
-        expect(depth).toBe(clauses.length - 1 + (clauses[0]?.operator === 'not_in' ? 1 : 0))
+        // Each clause translates on its own; the list only groups them.
+        const alone = (clause: CleanedWhere) =>
+          translateWhereClause([{ ...clause, connector: 'AND' }]).where
+        const ands = clauses.filter((clause) => clause.connector !== 'OR').map(alone)
+        const ors = clauses.filter((clause) => clause.connector === 'OR').map(alone)
+        const parts = ors.length > 1 ? [...ands, { or: ors }] : [...ands, ...ors]
+        expect(where).toEqual(parts.length === 1 ? parts[0] : { and: parts })
       }),
       runs
     )
@@ -288,28 +275,45 @@ describe('translateWhereClause (property)', () => {
     )
   })
 
-  it('insensitive eq combined with any later OR connector is refused (post-filter cannot be exact)', () => {
+  it('insensitive eq inside an OR group of two or more is refused (post-filter cannot be exact)', () => {
     fc.assert(
       fc.property(
         fc.array(supportedClauseArb, { minLength: 1, maxLength: 4 }),
-        fc.boolean(),
-        (rest, insensitiveFirst) => {
-          fc.pre(
-            rest.some(
-              (clause, index) => (insensitiveFirst ? true : index > 0) && clause.connector === 'OR'
-            )
-          )
+        fc.nat(),
+        (rest, at) => {
+          fc.pre(rest.some((clause) => clause.connector === 'OR'))
           const insensitive = {
             field: 'email',
             operator: 'eq',
             value: 'Mixed@Case.dev',
-            connector: 'AND',
+            connector: 'OR',
             mode: 'insensitive',
           } as CleanedWhere
-          const clauses = insensitiveFirst ? [insensitive, ...rest] : [...rest, insensitive]
+          const index = at % (rest.length + 1)
+          const clauses = [...rest.slice(0, index), insensitive, ...rest.slice(index)]
           expect(() => translateWhereClause(clauses)).toThrow(UnsupportedOperatorError)
         }
       ),
+      runs
+    )
+  })
+
+  it('insensitive eq in the AND group stays exact beside any OR clauses', () => {
+    fc.assert(
+      fc.property(fc.array(supportedClauseArb, { maxLength: 4 }), fc.nat(), (rest, at) => {
+        const insensitive = {
+          field: 'email',
+          operator: 'eq',
+          value: 'Mixed@Case.dev',
+          connector: 'AND',
+          mode: 'insensitive',
+        } as CleanedWhere
+        const index = at % (rest.length + 1)
+        const clauses = [...rest.slice(0, index), insensitive, ...rest.slice(index)]
+        const { postFilter } = translateWhereClause(clauses)
+        expect(postFilter?.({ email: 'mixed@case.dev' })).toBe(true)
+        expect(postFilter?.({ email: 'other@case.dev' })).toBe(false)
+      }),
       runs
     )
   })

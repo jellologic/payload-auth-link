@@ -102,15 +102,35 @@ describe('translateWhereClause', () => {
     ).toEqual({ image: { exists: true } })
   })
 
-  it('folds mixed connectors left-associatively', () => {
-    const { where } = translateWhereClause([
-      clause({ field: 'a', value: '1' }),
-      clause({ field: 'b', value: '2', connector: 'OR' }),
-      clause({ field: 'c', value: '3', connector: 'AND' }),
-    ])
-    expect(where).toEqual({
-      and: [{ or: [{ a: { equals: '1' } }, { b: { equals: '2' } }] }, { c: { equals: '3' } }],
+  it("groups connectors like Better Auth's own adapters: every AND, plus any OR", () => {
+    // A lone OR clause is a requirement: `[a, OR b, AND c]` is `a AND c AND b`.
+    expect(
+      translateWhereClause([
+        clause({ field: 'a', value: '1' }),
+        clause({ field: 'b', value: '2', connector: 'OR' }),
+        clause({ field: 'c', value: '3', connector: 'AND' }),
+      ]).where
+    ).toEqual({
+      and: [{ a: { equals: '1' } }, { c: { equals: '3' } }, { b: { equals: '2' } }],
     })
+    // Two or more OR clauses form one alternative: `a AND (b OR c)`.
+    expect(
+      translateWhereClause([
+        clause({ field: 'a', value: '1' }),
+        clause({ field: 'b', value: '2', connector: 'OR' }),
+        clause({ field: 'c', value: '3', connector: 'OR' }),
+      ]).where
+    ).toEqual({
+      and: [{ a: { equals: '1' } }, { or: [{ b: { equals: '2' } }, { c: { equals: '3' } }] }],
+    })
+    // Only OR clauses: a plain disjunction, the leading clause included.
+    expect(
+      translateWhereClause([
+        clause({ field: 'a', value: '1', connector: 'OR' }),
+        clause({ field: 'b', value: '2', connector: 'OR' }),
+      ]).where
+    ).toEqual({ or: [{ a: { equals: '1' } }, { b: { equals: '2' } }] })
+    expect(translateWhereClause([]).where).toEqual({})
   })
 
   it('exact-matches case-insensitive equality with a post-filter', () => {
@@ -169,26 +189,38 @@ describe('translateWhereClause', () => {
     ).toThrow(UnsupportedOperatorError)
   })
 
-  it('refuses case-insensitive equality under an OR connector (post-filter would drop rows)', () => {
+  it('refuses case-insensitive equality inside an OR group (post-filter would drop rows)', () => {
     expect(() =>
       translateWhereClause([
-        clause({ field: 'email', value: 'A@B.C', mode: 'insensitive' }),
         clause({ field: 'name', value: 'x', connector: 'OR' }),
-      ])
-    ).toThrow(UnsupportedOperatorError)
-    expect(() =>
-      translateWhereClause([
-        clause({ field: 'name', value: 'x' }),
         clause({ field: 'email', value: 'A@B.C', mode: 'insensitive', connector: 'OR' }),
       ])
     ).toThrow(UnsupportedOperatorError)
-    // The first clause's connector is not a combinator: an insensitive
-    // eq that is AND-ed with everything stays translatable.
-    const { postFilter } = translateWhereClause([
-      clause({ field: 'email', value: 'A@B.C', mode: 'insensitive', connector: 'OR' }),
-      clause({ field: 'name', value: 'x' }),
+    expect(() =>
+      translateWhereClause([
+        clause({ field: 'grp', value: 'g' }),
+        clause({ field: 'email', value: 'A@B.C', mode: 'insensitive', connector: 'OR' }),
+        clause({ field: 'name', value: 'x', connector: 'OR' }),
+      ])
+    ).toThrow(UnsupportedOperatorError)
+  })
+
+  it('keeps case-insensitive equality that every row must satisfy (AND group, lone OR)', () => {
+    // In the AND group, beside an OR group: the post-filter is exact.
+    const anded = translateWhereClause([
+      clause({ field: 'email', value: 'A@B.C', mode: 'insensitive' }),
+      clause({ field: 'name', value: 'x', connector: 'OR' }),
+      clause({ field: 'name', value: 'y', connector: 'OR' }),
     ])
-    expect(postFilter).toBeDefined()
+    expect(anded.postFilter?.({ email: 'a@b.c' })).toBe(true)
+    expect(anded.postFilter?.({ email: 'z@b.c' })).toBe(false)
+    // A lone OR clause is a requirement too.
+    const lone = translateWhereClause([
+      clause({ field: 'name', value: 'x' }),
+      clause({ field: 'email', value: 'A@B.C', mode: 'insensitive', connector: 'OR' }),
+    ])
+    expect(lone.postFilter).toBeDefined()
+    expect(lone.where).toEqual({ and: [{ name: { equals: 'x' } }, { email: { like: 'A B C' } }] })
   })
 
   it('applies documented defaults for undefined operator, connector, and mode', () => {
