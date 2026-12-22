@@ -90,8 +90,11 @@ export default async function globalSetup(config: FullConfig): Promise<void> {
   const baseURL = requireBaseURL(config.projects[0]?.use.baseURL)
   const api = await request.newContext({ baseURL })
   try {
+    // The first request compiles Payload on a cold `next dev`; on a busy
+    // CI runner that outlasts the default 30 s, so allow what `warmUp` allows.
     const login = await api.post('/api/users/login', {
       data: { email: DEV_ADMIN_EMAIL, password: DEV_ADMIN_PASSWORD },
+      timeout: 180_000,
     })
     if (!login.ok()) {
       throw new Error(`seeded admin login failed: ${login.status()} ${await login.text()}`)
