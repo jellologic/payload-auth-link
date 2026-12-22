@@ -59,7 +59,7 @@
     "@payloadcms/db-postgres": "3.91.0",
     "@types/node": "^22",
     "@types/pg": "^8.23.1",
-    "better-auth": "1.7.10",
+    "better-auth": "1.7.16",
     "payload": "3.91.0"
   },
   "peerDependencies": {
