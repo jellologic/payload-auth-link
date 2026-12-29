@@ -53,10 +53,10 @@
     "@better-auth/passkey": "^1.7.31",
     "@payload-auth-link/plugin": "workspace:*",
     "@payload-auth-link/web": "workspace:*",
-    "@payloadcms/db-postgres": "3.96.0",
-    "@payloadcms/db-sqlite": "3.96.0",
+    "@payloadcms/db-postgres": "3.97.0",
+    "@payloadcms/db-sqlite": "3.97.0",
     "better-auth": "1.7.31",
-    "payload": "3.96.0"
+    "payload": "3.97.0"
   },
   "publishConfig": {
     "access": "public",
