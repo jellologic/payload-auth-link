@@ -49,13 +49,13 @@
     "payload": "^3.83.0 || 4.0.0-beta.0"
   },
   "devDependencies": {
-    "@better-auth/api-key": "1.7.31",
-    "@better-auth/passkey": "^1.7.31",
+    "@better-auth/api-key": "1.7.32",
+    "@better-auth/passkey": "^1.7.32",
     "@payload-auth-link/plugin": "workspace:*",
     "@payload-auth-link/web": "workspace:*",
     "@payloadcms/db-postgres": "3.96.0",
     "@payloadcms/db-sqlite": "3.96.0",
-    "better-auth": "1.7.31",
+    "better-auth": "1.7.32",
     "payload": "3.96.0"
   },
   "publishConfig": {
